@@ -142,7 +142,8 @@ fn assert_same_as_slot(label: &[u8]) {
                 &read_code,
                 &head(d.path()),
                 "",
-                &stem
+                &stem,
+                &[]
             ),
             "face differs from slot's in {dir} with code {code:?} and header {gb:?}"
         );
@@ -243,7 +244,8 @@ fn a_chosen_shell_matches_slot() {
                 &read_code,
                 &head(d.path()),
                 line,
-                &stem
+                &stem,
+                &[]
             ),
             "face differs from slot's in {dir} with {line:?}"
         );

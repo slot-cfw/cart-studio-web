@@ -5,19 +5,22 @@
 // slot files a cart under the folder its platform names, in Games/, Labels/, Saves/ and States/
 // alike, and the folder is what decides the platform: the rom is never opened to ask.
 // Listed newest first, which is the order the studio's shelves and tabs run in.
-export const PLATFORMS = ['GBA', 'GBAV', 'GBC', 'GB'];
+export const PLATFORMS = ['NDS', 'GBA', 'GBAV', 'GBC', 'GB'];
+const SLOT_PLATFORMS = PLATFORMS.filter((p) => p !== 'NDS');
 
 const HARDWARE = { GBAV: 'GBA' };
 export const hardware = (platform) => HARDWARE[platform] ?? platform;
 
 // slot's own rule, from slot-store's platform.rs. A .gba under GB/ is not a Game Boy cart and is
 // passed over in silence, the way slot passes over it.
-const EXTENSIONS = { GBA: ['gba'], GBAV: ['gba'], GB: ['gb', 'gbc'], GBC: ['gb', 'gbc'] };
+const EXTENSIONS = { NDS: ['nds'], GBA: ['gba'], GBAV: ['gba'], GB: ['gb', 'gbc'], GBC: ['gb', 'gbc'] };
 const ANY_ROM = ['gba', 'gb', 'gbc'];
 
 import { advanceExtensions, foldKey, isAdvanceRoot, LABEL_EXTENSIONS } from './advance.js';
+import { isPicoRoot, PICO_PLATFORMS } from './pico.js';
 
-const named = (dir) => PLATFORMS.find((p) => p === dir.toUpperCase());
+const naming = (pico) => (dir) => (pico ? PICO_PLATFORMS : SLOT_PLATFORMS).find((p) => p === dir.toUpperCase());
+const PICO_FOLDERS = ['labels', 'art'];
 const ext = (name) => name.slice(name.lastIndexOf('.') + 1).toLowerCase();
 // Never a dotfile: macOS leaves `._` sidecars beside what it copies onto a card, extension and
 // all, so the extension alone cannot tell them from the file they shadow.
@@ -96,6 +99,8 @@ export async function fromDirectory(root) {
   const rootNames = [];
   for await (const [name] of root.entries()) rootNames.push(name);
   const advance = isAdvanceRoot(rootNames);
+  const pico = !advance && isPicoRoot(rootNames);
+  const named = naming(pico);
   const keyOf = advance ? foldKey : labelKey;
   const systemName = rootNames.find((n) => n.toLowerCase() === 'system') ?? 'SYSTEM';
   let games;
@@ -203,7 +208,9 @@ export async function fromDirectory(root) {
           }
         },
       }
-    : {};
+    : pico
+      ? await picoFields(root)
+      : {};
 
   return {
     ...extra,
@@ -253,6 +260,7 @@ export async function fromDirectory(root) {
         if (!existed) await dir.removeEntry(name).catch(() => {});
         throw e;
       }
+      labels.set(keyOf(platform, stem), () => file.getFile());
       if (advance) {
         const stale = [];
         for await (const [other, handle] of dir.entries()) {
@@ -268,10 +276,67 @@ export async function fromDirectory(root) {
   };
 }
 
+async function picoFields(root) {
+  const picoFiles = [];
+  const list = async (dir, path) => {
+    for await (const [name, handle] of dir.entries()) {
+      if (!visible(name)) continue;
+      if (handle.kind === 'directory') await list(handle, `${path}/${name}`);
+      else picoFiles.push({ path: `${path}/${name}`, file: () => handle.getFile() });
+    }
+  };
+  const launcher = await childNamed(root, '_slot');
+  for (const folder of PICO_FOLDERS) {
+    const dir = await childNamed(launcher, folder);
+    if (dir) await list(dir, `_slot/${folder}`);
+  }
+  const folderOf = async (parts, create) => {
+    let dir = launcher;
+    for (const name of parts.slice(0, -1)) {
+      const next = (await childNamed(dir, name)) ?? (create ? await dir.getDirectoryHandle(name, { create }) : null);
+      if (!next) return null;
+      dir = next;
+    }
+    return dir;
+  };
+  return {
+    ...picoIndexOf(picoFiles),
+    async writePico(parts, bytes) {
+      const dir = await folderOf(parts, true);
+      const out = await (await dir.getFileHandle(parts.at(-1), { create: true })).createWritable();
+      try {
+        await out.write(bytes);
+        await out.close();
+      } catch (e) {
+        await out.abort().catch(() => {});
+        throw e;
+      }
+    },
+    async removePico(parts) {
+      const dir = await folderOf(parts, false);
+      await dir?.removeEntry(parts.at(-1)).catch((e) => {
+        if (e.name !== 'NotFoundError') throw e;
+      });
+    },
+  };
+}
+
+const picoIndexOf = (picoFiles) => ({
+  pico: true,
+  picoFiles,
+  async picoIndex() {
+    const index = picoFiles.find((f) => f.path.toLowerCase() === '_slot/labels/index.txt');
+    return index ? (await index.file()).text() : '';
+  },
+});
+
 export function fromFiles(files) {
   if (files.length === 0) throw new Error(UNREADABLE);
   const paths = files.map((file) => file.webkitRelativePath.split('/'));
   const advance = isAdvanceRoot(paths.filter((parts) => parts.length === 2).map((parts) => parts[1]));
+  const pico = !advance && isPicoRoot(paths.filter((parts) => parts.length > 2).map((parts) => parts[1]));
+  const named = naming(pico);
+  const picoFiles = [];
   const keyOf = advance ? foldKey : labelKey;
   const systemName = paths.find((parts) => parts.length >= 3 && parts[1].toLowerCase() === 'system')?.[1] ?? 'SYSTEM';
   const carts = [];
@@ -292,6 +357,12 @@ export function fromFiles(files) {
         (rest.length === 1 && rest[0].toLowerCase() === 'conversion.json');
       if (rest.length === 1 && rest[0].toLowerCase() === 'settings.txt') settingsFile = file;
       if (!made && rest.every(visible)) slotFiles.push({ path: [systemName, 'SLOT', ...rest].join('/'), file: async () => file });
+    }
+    if (pico && parts.length >= 4 && parts[1].toLowerCase() === '_slot' && parts.slice(2).every(visible)) {
+      const [folder, ...rest] = parts.slice(2);
+      if (PICO_FOLDERS.includes(folder.toLowerCase())) {
+        picoFiles.push({ path: ['_slot', folder.toLowerCase(), ...rest].join('/'), file: async () => file });
+      }
     }
     if (parts.length >= 3 && parts[1].toLowerCase() === 'labels' && parts.slice(2).every(visible)) {
       labelFiles.push({ path: ['Labels', ...parts.slice(2)].join('/'), file: async () => file });
@@ -335,7 +406,9 @@ export function fromFiles(files) {
         slotFiles,
         settings: async () => settingsFile?.text() ?? null,
       }
-    : {};
+    : pico
+      ? picoIndexOf(picoFiles)
+      : {};
   return {
     ...extra,
     carts: carts.sort(byCart),

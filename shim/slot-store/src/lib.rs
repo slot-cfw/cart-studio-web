@@ -3,6 +3,15 @@
 
 pub use ::slot_store_real::*;
 
+mod banner;
+
+pub fn read_banner(rom: &std::path::Path) -> Option<NdsBanner> {
+    match gb::stash(rom) {
+        Some(head) => banner::parse(&head),
+        None => ::slot_store_real::read_banner(rom),
+    }
+}
+
 pub mod gb {
     use std::cell::RefCell;
     use std::path::Path;
@@ -28,6 +37,10 @@ pub mod gb {
             return None;
         }
         HEAD.with(|s| s.borrow().as_ref().map(|b| Header::parse(b)))
+    }
+
+    pub(crate) fn stash(rom: &Path) -> Option<Vec<u8>> {
+        HEAD.with(|s| s.borrow().clone().filter(|_| rom == Path::new(KEY)))
     }
 
     /// Slot's signatures; any other path is slot's own read.

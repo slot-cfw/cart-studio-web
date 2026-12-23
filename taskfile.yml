@@ -3,6 +3,10 @@ version: '3'
 vars:
   SLOT: ../slot
   ADVANCE: ../slot-advance
+  PICO: ../slot-pico
+  PICO_PATHS: >-
+    tools/labels/src/face.rs tools/labels/src/marks.rs tools/labels/src/picture.rs
+    tools/labels/src/poster.rs tools/labels/src/table.rs
   ADVANCE_PATHS: >-
     tools/convert_labels.py tools/simple_cartridge.py assets/slot/*.png assets/slot/ds-font.bin
   # What the studio's faces are made of: the files compiled in place, slot's art.rs that
@@ -19,7 +23,9 @@ vars:
     crates/slot-ui/assets/label.ttf crates/slot-store/src/scan.rs crates/slot-store/src/gba.rs
     crates/slot-store/src/gb.rs crates/slot-store/src/ini.rs crates/slot-store/src/cart_shell.rs
     crates/slot-ui/src/bitmaps.rs crates/slot-ui/src/board.rs crates/slot-gfx/src/surface.rs
-    crates/slot-ui/src/house_label.rs crates/slot-ui/src/hue.rs
+    crates/slot-ui/src/house_label.rs crates/slot-ui/src/hue.rs crates/slot-ui/src/hand.rs
+    crates/slot-ui/assets/NoSmear.ttf crates/slot-ui/assets/NoSmear.strokes.json
+    crates/slot-store/src/nds_header.rs assets/background_default.png
     crates/slot-ui/assets/*.png
 
 tasks:
@@ -69,6 +75,20 @@ tasks:
         else
           echo "../slot-advance's converter has changed since slot-advance.ref ($pin):"
           git -C {{.ADVANCE}} diff --stat "$pin" -- {{.ADVANCE_PATHS}}
+          exit 1
+        fi
+
+  pico:pin-check:
+    desc: Say whether ../slot-pico's label code still matches the commit in slot-pico.ref
+    cmds:
+      - |
+        set -eu
+        pin="$(cat slot-pico.ref)"
+        if git -C {{.PICO}} diff --quiet "$pin" -- {{.PICO_PATHS}}; then
+          echo "../slot-pico's label code matches slot-pico.ref ($pin)"
+        else
+          echo "../slot-pico's label code has changed since slot-pico.ref ($pin):"
+          git -C {{.PICO}} diff --stat "$pin" -- {{.PICO_PATHS}}
           exit 1
         fi
 

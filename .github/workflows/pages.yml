@@ -31,7 +31,12 @@ jobs:
           path: slot-cart-studio
 
       - id: pin
-        run: echo "ref=$(cat slot-cart-studio/slot.ref)" >> "$GITHUB_OUTPUT"
+        run: |
+          set -eu
+          slot="$(cat slot-cart-studio/slot.ref)"
+          pico="$(cat slot-cart-studio/slot-pico.ref)"
+          echo "ref=$slot" >> "$GITHUB_OUTPUT"
+          echo "pico=$pico" >> "$GITHUB_OUTPUT"
 
       # Beside the studio, as the two sit on a desk, so ../slot means the same thing here.
       - uses: actions/checkout@v7
@@ -39,6 +44,12 @@ jobs:
           repository: BrandonKowalski/slot
           ref: ${{ steps.pin.outputs.ref }}
           path: slot
+
+      - uses: actions/checkout@v7
+        with:
+          repository: slot-cfw/pico
+          ref: ${{ steps.pin.outputs.pico }}
+          path: slot-pico
 
       # The channel rust-toolchain.toml pins, with the target it names.
       - name: Rust with the wasm32 target

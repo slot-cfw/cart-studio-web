@@ -32,6 +32,19 @@ pub mod hue;
 #[path = "../../slot/crates/slot-ui/src/house_label.rs"]
 pub mod label;
 
+#[allow(dead_code)]
+#[rustfmt::skip]
+#[path = "../../slot/crates/slot-ui/src/hand.rs"]
+mod hand;
+#[allow(dead_code)]
+#[rustfmt::skip]
+#[path = "../../slot-pico/tools/labels/src/picture.rs"]
+mod picture;
+#[allow(dead_code)]
+#[rustfmt::skip]
+#[path = "../../slot-pico/tools/labels/src/table.rs"]
+mod table;
+
 pub mod advance;
 mod art;
 mod board;
@@ -39,10 +52,23 @@ pub mod choice;
 pub mod dat;
 pub mod face;
 pub mod libretro;
+pub mod pico;
 pub mod rom;
 pub mod zip;
 
 use wasm_bindgen::prelude::*;
+
+extern crate self as slot_ui;
+
+pub(crate) const SLOT_WALLPAPER_PNG: &[u8] =
+    include_bytes!("../../slot/assets/background_default.png");
+pub(crate) use art::decode_png_bytes;
+pub(crate) use cart::{
+    cart_backing, cart_face, cart_face_with, cart_interior, gb_shell_of, label_size,
+    shows_interior, CartFace, DS_LABEL_X, DS_LABEL_Y, GBC_LABEL_X, GBC_LABEL_Y, GB_LABEL_X,
+    GB_LABEL_Y, LABEL_X, LABEL_Y,
+};
+pub(crate) use silhouette::GbShell;
 
 /// The cart face's size for a platform, `[w, h]`, so the page sizes its canvases from slot. A
 /// Game Boy Game Pak is the same width as a GBA cart and nearly twice as tall, so one size cannot
@@ -62,12 +88,13 @@ pub fn label_boxes() -> Vec<u32> {
         cart::GB_LABEL_H,
         cart::GBC_LABEL_W,
         cart::GBC_LABEL_H,
+        cart::DS_LABEL_W,
+        cart::DS_LABEL_H,
     ]
 }
 
 /// A label the card already has, on its cart. `platform` is the card folder the rom sits in,
 /// which is how the page names a platform either side of the wasm boundary.
-/// `head` is a Game Boy rom's first 0x150 bytes, which pick its pak; a GBA cart passes none.
 /// `shell` is the cart's value, empty for Automatic.
 #[wasm_bindgen]
 pub fn existing_face(
@@ -77,8 +104,10 @@ pub fn existing_face(
     head: &[u8],
     shell: &str,
     stem: &str,
+    tags: Vec<String>,
 ) -> Vec<u8> {
-    face::from_png(png, face::platform_of(platform), code, head, shell, stem)
+    let platform = face::platform_of(platform);
+    face::from_png(png, platform, code, head, shell, stem, &tags)
 }
 
 /// A ROM's CRC32, fed in the chunks the page reads it in.
@@ -247,7 +276,14 @@ impl JsLabel {
         shell: &str,
         stem: &str,
     ) -> Vec<u8> {
-        face::of_label(&self.0, face::platform_of(platform), code, head, shell, stem)
+        face::of_label(
+            &self.0,
+            face::platform_of(platform),
+            code,
+            head,
+            shell,
+            stem,
+        )
     }
 
     pub fn png(&self) -> Vec<u8> {
@@ -389,6 +425,46 @@ impl JsZip {
     pub fn finish(self) -> Vec<u8> {
         self.0.finish()
     }
+}
+
+#[wasm_bindgen]
+pub fn twin_tags(names: Vec<String>) -> Vec<String> {
+    face::twin_tags(&names)
+        .into_iter()
+        .map(|tags| tags.join("\n"))
+        .collect()
+}
+
+#[wasm_bindgen]
+pub fn pico_cart(
+    png: &[u8],
+    platform: &str,
+    head: &[u8],
+    shell: &str,
+    stem: &str,
+    tags: Vec<String>,
+) -> Vec<u8> {
+    pico::cart(png, face::platform_of(platform), head, shell, stem, &tags)
+}
+
+#[wasm_bindgen]
+pub fn pico_art(boxed: &[u8], logo: &[u8]) -> Option<Vec<u8>> {
+    pico::art(boxed, logo)
+}
+
+#[wasm_bindgen]
+pub fn pico_stamp(len: f64, ms: f64) -> String {
+    pico::stamp(len as u64, ms as u128 * 1_000_000)
+}
+
+#[wasm_bindgen]
+pub fn pico_face_mark(rom: &str, label: &str, shell: &str, tags: Vec<String>) -> String {
+    pico::face_mark(rom, label, shell, &tags)
+}
+
+#[wasm_bindgen]
+pub fn pico_art_mark(boxed: &str, logo: &str) -> String {
+    pico::art_mark(boxed, logo)
 }
 
 /// The shell slot draws this cart in with no choice made.

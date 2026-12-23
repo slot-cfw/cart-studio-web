@@ -17,4 +17,7 @@ and the EZ-FLASH OMEGA kernel's bitmap font (Apache-2.0). Its image resampling i
 [Pillow](https://python-pillow.org) (MIT-CMU). See [src/advance/NOTICE.md](src/advance/NOTICE.md)
 and [assets/advance/NOTICE.md](assets/advance/NOTICE.md).
 
+Carts and box art for [slot. pico](https://pico.slot-cfw.fyi) are made by its own label code
+(GPL-3.0-or-later).
+
 Game Boy is a trademark of Nintendo. Not affiliated with Nintendo.

@@ -24,11 +24,17 @@ import init, {
   label_tags,
   logo_luma,
   merge_cart_shells,
+  pico_art,
+  pico_art_mark,
+  pico_cart,
+  pico_face_mark,
+  pico_stamp,
   shell_key_ok,
   shell_presets,
   stop_colours,
   stub_target,
   thumbnail_name,
+  twin_tags,
 } from './pkg/slot_cart_studio.js';
 import { fromDirectory, fromFiles, hardware, PLATFORMS, twins } from './card.js';
 import { fetchArt, fetchDat, fetchIndex, fetchThumb, limiter } from './libretro.js';
@@ -41,6 +47,7 @@ import { extrasFrom } from './extras.js';
 import { heroPicks, heroShell } from './hero.js';
 import { dismissNotice, noticeShown } from './notice.js';
 import { conversionBlocked, flatFromSettings, slotPath, staleLabel } from './advance.js';
+import { cachedCrc, convertPico, parseIndex, picoCode, picoHead } from './pico.js';
 
 const $ = (id) => document.getElementById(id);
 const limit = limiter(4);
@@ -55,6 +62,7 @@ const BUILD = 'dev';
 const faceBox = new Map();
 const advanceBox = new Map();
 const onAdvance = () => !!session?.source.advance;
+const onPico = () => !!session?.source.pico;
 const boxOf = (platform) => {
   if (!onAdvance()) return faceBox.get(platform) ?? faceBox.get('GBA');
   const key = platform === 'GBA' ? 'GBA' : 'GB';
@@ -86,8 +94,8 @@ function newCart({ platform, stem, file, suffix }) {
     stem,
     file,
     code: '',
-    // A Game Boy pak's header, which picks its shell and plastic. Empty on a GBA cart.
     head: new Uint8Array(0),
+    twinTags: [],
     shell: '',
     shellOnCard: '',
     existingPng: null,
@@ -239,7 +247,7 @@ const flatOf = () => !!session?.flat;
 
 function existingFace(c) {
   if (onAdvance()) return advance_face(c.existingPng, c.platform, c.stem, c.head, c.shell, flatOf());
-  return existing_face(c.existingPng, c.platform, c.code, c.head, c.shell, c.stem);
+  return existing_face(c.existingPng, c.platform, c.code, c.head, c.shell, c.stem, c.twinTags);
 }
 
 function advanceFaceFor(c, kind) {
@@ -253,7 +261,7 @@ function advanceFaceFor(c, kind) {
 function faceFor(c, kind) {
   if (onAdvance()) return advanceFaceFor(c, kind);
   if (kind === 'card') return c.existing;
-  if (kind === 'none') return existing_face(new Uint8Array(0), c.platform, c.code, c.head, c.shell, c.stem);
+  if (kind === 'none') return existing_face(new Uint8Array(0), c.platform, c.code, c.head, c.shell, c.stem, c.twinTags);
   if (kind === 'unfilled') {
     const label = Label.full(BLANK, c.platform);
     try {
@@ -621,6 +629,9 @@ async function open(source) {
   // so the old bar has to be cleared here rather than left for a call that may never come.
   $('progress').hidden = true;
   $('progress-text').textContent = '';
+  twin_tags(session.carts.map((c) => `${c.platform}/${c.stem}`)).forEach((tags, i) => {
+    session.carts[i].twinTags = tags.split('\n').filter(Boolean);
+  });
   const alike = twins(session.carts, (c) => clean_label(c.stem));
   $('grid').replaceChildren(...session.carts.map((c) => buildCard(c, alike.has(c))));
   session.carts.forEach(paint);
@@ -628,12 +639,14 @@ async function open(source) {
   $('write-bar').hidden = true;
   $('fill-open').hidden = true;
   if (session.carts.length === 0) {
-    banner('There are no .gba files in that card’s Games folder.');
+    banner(onPico() ? 'There are no games in that card’s Games folder.' : 'There are no .gba files in that card’s Games folder.');
     return;
   }
   loading(true, 0);
   track(identify(session));
 }
+
+const stampOf = (file) => pico_stamp(file.size, file.lastModified);
 
 async function crcOf(file) {
   const crc = new Crc32();
@@ -674,6 +687,15 @@ async function identify(s) {
     }
     if (s !== session || fatal) return;
   }
+  if (s.source.pico) {
+    s.known = new Map();
+    try {
+      s.known = parseIndex(await s.source.picoIndex());
+    } catch (e) {
+      logError('index.txt', e);
+    }
+    if (s !== session || fatal) return;
+  }
   const system = cart_shells(text.system);
   s.systemShells = new Set(system.filter((_, i) => i % 2 === 0).map((stem) => stem.normalize('NFC')));
   const pairs = layered_cart_shells(text.system, text.labels);
@@ -688,10 +710,12 @@ async function identify(s) {
     try {
       const file = await c.file();
       const head = new Uint8Array(await file.slice(0, HEAD).arrayBuffer());
-      // Only a GBA rom carries a game code. On a Game Boy cart 0xAC is inside the RST vectors,
+      // On a Game Boy cart 0xAC is inside the RST vectors,
       // so a code read from there is opcode bytes dressed up as one.
       c.code = hardware(c.platform) === 'GBA' ? header_code(head) : '';
       if (hardware(c.platform) !== 'GBA' || s.source.advance) c.head = head;
+      if (s.source.pico) c.head = await picoHead(c.platform, file);
+      if (c.platform === 'NDS') c.code = picoCode(c.head);
       const label = s.source.labels.get(s.source.keyOf(c.platform, c.stem));
       if (label) {
         const bytes = new Uint8Array(await (await label()).arrayBuffer());
@@ -700,7 +724,7 @@ async function identify(s) {
         c.existing = existingFace(c);
         c.looking = false;
       } else {
-        c.crc = await crcOf(file);
+        c.crc = (s.source.pico ? cachedCrc(s.known, `${c.platform}/${c.stem}`, stampOf(file)) : null) ?? (await crcOf(file));
       }
     } catch (e) {
       if (trapped(e)) return;
@@ -852,14 +876,14 @@ const platformsOf = (s) => PLATFORMS.filter((p) => s.carts.some((c) => c.platfor
 
 // A tab per platform on the card, with what it holds. One platform is no choice at all, so a
 // card of nothing but GBA carts shows no switcher and reads exactly as it did before.
-const PLATFORM_NAMES = { GBA: 'Game Boy Advance', GBAV: 'Game Boy Advance Video', GB: 'Game Boy', GBC: 'Game Boy Color' };
-const SHORT_NAMES = { GBA: 'Advance', GBAV: 'Advance Video', GB: 'Game Boy', GBC: 'Color' };
+const PLATFORM_NAMES = { NDS: 'Nintendo DS', GBA: 'Game Boy Advance', GBAV: 'Game Boy Advance Video', GB: 'Game Boy', GBC: 'Game Boy Color' };
+const SHORT_NAMES = { NDS: 'DS', GBA: 'Advance', GBAV: 'Advance Video', GB: 'Game Boy', GBC: 'Color' };
 
 function renderTabs() {
   const s = session;
   const present = platformsOf(s);
   $('tabs').hidden = present.length < 2;
-  const names = present.length < PLATFORMS.length ? PLATFORM_NAMES : SHORT_NAMES;
+  const names = present.length < 4 ? PLATFORM_NAMES : SHORT_NAMES;
   $('tabs').replaceChildren(
     ...present.map((p) => {
       const n = s.carts.filter((c) => c.platform === p).length;
@@ -884,7 +908,7 @@ function showPlatform(p) {
 
 function updateWriteBar() {
   if (!session) return;
-  const n = readyCarts().length + shellChanges().length + (onAdvance() ? 1 : 0);
+  const n = readyCarts().length + shellChanges().length + (onAdvance() || onPico() ? 1 : 0);
   $('write-bar').hidden = n === 0 && !writing && $('eject').hidden;
   // Nothing to write means no button at all.
   $('write').hidden = n === 0 && !writing;
@@ -893,6 +917,8 @@ function updateWriteBar() {
     ? 'Write to card'
     : onAdvance()
       ? 'Download for slot. advance'
+      : onPico()
+        ? 'Download for slot. pico'
       : 'Download labels';
 }
 
@@ -998,7 +1024,20 @@ const ADVANCE_STEPS = {
   linux: ['Copy SLOT into the card’s System folder', 'Merge it with the folder already there and replace the files.'],
 };
 
-const stepsFor = (os) => (onAdvance() ? [...STEPS[os].slice(0, 2), ADVANCE_STEPS[os], ...STEPS[os].slice(2)] : STEPS[os]);
+const PICO_STEPS = {
+  mac: [
+    'Open the _slot folder from the ZIP and drag art and labels into the card’s _slot folder',
+    'Choose Replace. Don’t drag the _slot folder itself, or your Mac will replace the launcher’s own files too.',
+  ],
+  windows: [
+    'Open the _slot folder from the ZIP and drag art and labels into the card’s _slot folder',
+    'Choose Replace the files in the destination.',
+  ],
+  linux: ['Copy art and labels from the ZIP’s _slot folder into the card’s _slot folder', 'Merge them with the folders already there and replace the files.'],
+};
+
+const extraStep = (os) => (onAdvance() ? [ADVANCE_STEPS[os]] : onPico() ? [PICO_STEPS[os]] : []);
+const stepsFor = (os) => [...STEPS[os].slice(0, 2), ...extraStep(os), ...STEPS[os].slice(2)];
 
 const osOf = (agent) => (/windows/i.test(agent) ? 'windows' : /mac os|macintosh|iphone|ipad/i.test(agent) ? 'mac' : 'linux');
 
@@ -1028,21 +1067,20 @@ function showGuide() {
 }
 
 function showHelp() {
-  if (!$('sizes').children.length) {
-    const [gbaW, gbaH, gbW, gbH, gbcW, gbcH] = label_boxes();
-    const row = (name, w, h, width) => {
-      const tr = document.createElement('tr');
-      for (const text of [name, `${(w / h).toFixed(2)}:1`, `${width}×${Math.round((width * h) / w)}`]) {
-        tr.append(Object.assign(document.createElement('td'), { textContent: text }));
-      }
-      return tr;
-    };
-    $('sizes').replaceChildren(
-      row('GBA', gbaW, gbaH, 1280),
-      row('Game Boy', gbW, gbH, 1024),
-      row('Game Boy Color', gbcW, gbcH, 1024),
-    );
-  }
+  const [gbaW, gbaH, gbW, gbH, gbcW, gbcH, dsW, dsH] = label_boxes();
+  const row = (name, w, h, width) => {
+    const tr = document.createElement('tr');
+    for (const text of [name, `${(w / h).toFixed(2)}:1`, `${width}×${Math.round((width * h) / w)}`]) {
+      tr.append(Object.assign(document.createElement('td'), { textContent: text }));
+    }
+    return tr;
+  };
+  $('sizes').replaceChildren(
+    ...(onPico() ? [row('Nintendo DS', dsW, dsH, 1024)] : []),
+    row('GBA', gbaW, gbaH, 1280),
+    row('Game Boy', gbW, gbH, 1024),
+    row('Game Boy Color', gbcW, gbcH, 1024),
+  );
   $('help').showModal();
 }
 
@@ -1126,11 +1164,74 @@ async function convertCard(s, labelShells, zipped, put) {
   }
 }
 
+const picoTools = {
+  stamp: (size, ms) => pico_stamp(size, ms),
+  faceMark: pico_face_mark,
+  artMark: pico_art_mark,
+  cart: pico_cart,
+  art: (boxed, logo) => pico_art(boxed ?? new Uint8Array(0), logo ?? new Uint8Array(0)),
+  fetchArt: (path) => fetchArt(ART_BASE, path),
+};
+
+function picoEntry(c, crc) {
+  if (c.crc === null) c.crc = crc;
+  const key = artKey(c);
+  return (key && artIndex?.[key]) || null;
+}
+
+async function convertForPico(s, zipped, { has, put, remove }) {
+  if (s.shellReadFailed || s.systemReadFailed) {
+    return { count: 0, notes: ['slot. pico carts not written: the card’s shells couldn’t be read.'] };
+  }
+  const items = s.carts
+    .filter((c) => !c.error)
+    .map((c) => ({
+      platform: c.platform,
+      stem: c.stem,
+      rom: c.file,
+      label: async () => {
+        if (zipped.has(c)) return { bytes: zipped.get(c), stamp: null };
+        const file = await s.source.labels.get(s.source.keyOf(c.platform, c.stem))?.();
+        if (!file) return { bytes: new Uint8Array(0), stamp: '' };
+        return { bytes: new Uint8Array(await file.arrayBuffer()), stamp: stampOf(file) };
+      },
+      shell: c.shell,
+      tags: c.twinTags,
+      crc: async () => c.crc ?? crcOf(await c.file()),
+      entry: (crc) => picoEntry(c, crc),
+      hand: c.match === 'hand' && !!c.game,
+      rejected: c.rejected,
+    }));
+  try {
+    const out = await convertPico({
+      items,
+      known: s.known,
+      has,
+      put,
+      remove,
+      tools: picoTools,
+      progress: writeProgress,
+      alive: () => !fatal && s === session,
+    });
+    if (!out) return null;
+    const notes = [];
+    if (out.left.length) notes.push(`Left out of the slot. pico carts: ${out.left.join(', ')}.`);
+    if (out.offline) notes.push('Some box art didn’t download. Save again to get the rest.');
+    return { count: out.count, notes };
+  } catch (e) {
+    if (trapped(e)) return null;
+    logError('slot. pico', e);
+    return { count: 0, notes: ['Writing the slot. pico carts failed.'] };
+  }
+}
+
+const picoPath = (parts) => ['_slot', ...parts].join('/');
+
 async function writeLabels() {
   const s = session;
   const carts = readyCarts();
   const shells = shellChanges();
-  if ((!carts.length && !shells.length && !s.source.advance) || writing || fatal) return;
+  if ((!carts.length && !shells.length && !s.source.advance && !s.source.pico) || writing || fatal) return;
   writing = true;
   $('eject').hidden = true;
   updateWriteBar();
@@ -1188,6 +1289,21 @@ async function writeLabels() {
       let converted = null;
       if (s.source.advance) {
         converted = await convertCard(s, s.shellText ?? '', new Map(), (parts, bytes) => s.source.writeSlot(parts, bytes));
+        if (!converted) return;
+      }
+      if (s.source.pico) {
+        s.onCard ??= new Set(s.source.picoFiles.map((f) => pathKey(f.path)));
+        converted = await convertForPico(s, new Map(), {
+          has: (path) => s.onCard.has(pathKey(picoPath(path))),
+          put: async (path, bytes) => {
+            await s.source.writePico(path, bytes);
+            s.onCard.add(pathKey(picoPath(path)));
+          },
+          remove: async (path) => {
+            await s.source.removePico(path);
+            s.onCard.delete(pathKey(picoPath(path)));
+          },
+        });
         if (!converted) return;
       }
       // One that didn't, all of it, says so. Not over a card opened while this one was writing.
@@ -1279,6 +1395,33 @@ async function writeLabels() {
             if (trapped(e)) return;
             logError(f.path, e);
           }
+        }
+      }
+      if (s.source.pico) {
+        const onCard = new Map(s.source.picoFiles.map((f) => [pathKey(f.path), f]));
+        const known = s.known;
+        s.known = new Map(known);
+        converted = await convertForPico(s, zipped, {
+          has: (path) => onCard.has(pathKey(picoPath(path))),
+          put: async (path, bytes) => {
+            zip.add(picoPath(path), bytes);
+            parts.push(zip.take());
+            onCard.delete(pathKey(picoPath(path)));
+          },
+          remove: async (path) => onCard.delete(pathKey(picoPath(path))),
+        });
+        s.known = known;
+        if (!converted) return;
+        for (const f of onCard.values()) {
+          try {
+            zip.add(f.path, new Uint8Array(await (await f.file()).arrayBuffer()));
+            parts.push(zip.take());
+          } catch (e) {
+            if (trapped(e)) return;
+            logError(f.path, e);
+            unread++;
+          }
+          if (fatal || s !== session) return;
         }
       }
       parts.push(zip.finish());
@@ -1404,7 +1547,7 @@ const editor = createEditor({
   useCustomLogo,
   useCustomLabel,
   ensureTiles,
-  canShell: (c) => !c.looking && ['ready', 'has-label', 'needs-logo', 'unfilled'].includes(stateOf(c)) && shell_key_ok(c.stem),
+  canShell: (c) => c.platform !== 'NDS' && !c.looking && ['ready', 'has-label', 'needs-logo', 'unfilled'].includes(stateOf(c)) && shell_key_ok(c.stem),
   search: (c, query) => [...extras.search(c.platform, query, 30), ...(dats.get(hardware(c.platform))?.search(query, 30) ?? [])],
   chooseGame,
   noMatch,

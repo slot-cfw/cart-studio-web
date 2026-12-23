@@ -10,6 +10,7 @@ const THUMBS = 'https://raw.githubusercontent.com/libretro-thumbnails/';
 // folder a rom sits in, so a .gbc filed under GB is looked up in the Game Boy database — slot
 // decides a platform by where a file is, and the studio does not second-guess it by extension.
 const NAMES = {
+  NDS: 'Nintendo - Nintendo DS',
   GBA: 'Nintendo - Game Boy Advance',
   GB: 'Nintendo - Game Boy',
   GBC: 'Nintendo - Game Boy Color',

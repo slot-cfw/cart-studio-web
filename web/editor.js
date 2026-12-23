@@ -170,6 +170,10 @@ export function createEditor(api) {
     $('ed-bg-auto').setAttribute('aria-pressed', String(bg.auto));
     $('ed-bg-custom').value = api.hex(bg.rgb);
 
+    const shellRow = $('ed-shell').closest('.prop');
+    for (const row of [shellRow, shellRow.previousElementSibling, $('ed-finish').closest('.prop')]) {
+      row.hidden = c.platform === 'NDS';
+    }
     const shell = api.shellOf(c);
     const shells = api.canShell(c);
     $('ed-shell').disabled = !shells;
@@ -183,7 +187,7 @@ export function createEditor(api) {
     $('ed-shell-custom').value = `#${shell.colour}`;
     press('ed-finish', shell.finish);
     enable('ed-finish', shells && !shell.auto);
-    $('ed-outline-row').hidden = hardware(c.platform) === 'GBA';
+    $('ed-outline-row').hidden = ['GBA', 'NDS'].includes(hardware(c.platform));
     press('ed-outline', shell.outline);
     enable('ed-outline', shells);
 

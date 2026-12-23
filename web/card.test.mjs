@@ -384,3 +384,63 @@ test('a new PNG label removes a non-PNG one whose case differs', async () => {
   assert.equal(await source.write('GBA', 'Ruby', new TextEncoder().encode('png'), true), 'written');
   assert.equal(tree.Labels.GBA['ruby.jpg'], undefined);
 });
+
+const PICO = {
+  _slot: {
+    'gameyob.nds': 'program',
+    labels: { 'index.txt': 'NDS/k\t3|||\n', NDS: { 'k.slf': 'face' } },
+    art: { NDS: { 'k.sla': 'art', '._k.sla': 'junk' } },
+  },
+  Games: { NDS: { 'k.nds': '' }, GBA: { 'z.gba': '' }, GBAV: { 'v.gba': '' }, GB: { 'g.gb': '' } },
+  Labels: { NDS: { 'k.png': 'png' } },
+};
+
+test('a DS Pico card shelves DS games first and leaves out Advance Video', async () => {
+  for (const source of await sources(PICO)) {
+    assert.equal(source.pico, true);
+    assert.deepEqual(cartsOf(source), ['NDS/k', 'GBA/z', 'GB/g']);
+    assert.equal(await (await source.labels.get('NDS/k')()).text(), 'png');
+  }
+});
+
+test('a slot card has no DS shelf', async () => {
+  const { _slot, ...slot } = PICO;
+  for (const source of await sources(slot)) {
+    assert.equal(source.pico, undefined);
+    assert.deepEqual(cartsOf(source), ['GBA/z', 'GBAV/v', 'GB/g']);
+  }
+});
+
+test('a DS Pico card lists what the launcher already has and nothing else', async () => {
+  for (const source of await sources(PICO)) {
+    assert.deepEqual(source.picoFiles.map((f) => f.path).sort(), [
+      '_slot/art/NDS/k.sla',
+      '_slot/labels/NDS/k.slf',
+      '_slot/labels/index.txt',
+    ]);
+    assert.equal(await source.picoIndex(), 'NDS/k\t3|||\n');
+  }
+  const { labels: _, art: __, ...bare } = PICO._slot;
+  for (const source of await sources({ ...PICO, _slot: bare })) {
+    assert.deepEqual(source.picoFiles, []);
+    assert.equal(await source.picoIndex(), '');
+  }
+});
+
+test('launcher files are written and removed inside _slot', async () => {
+  const tree = structuredClone(PICO);
+  const source = await fromDirectory(writable(tree));
+  await source.writePico(['labels', 'GB', 'g.slf'], new TextEncoder().encode('new'));
+  assert.equal(tree._slot.labels.GB['g.slf'], 'new');
+  await source.removePico(['art', 'NDS', 'k.sla']);
+  await source.removePico(['art', 'GB', 'never.sla']);
+  assert.ok(!('k.sla' in tree._slot.art.NDS));
+  assert.equal(tree._slot['gameyob.nds'], 'program');
+});
+
+test('a label just written is the one read back', async () => {
+  const tree = structuredClone(PICO);
+  const source = await fromDirectory(writable(tree));
+  await source.write('GB', 'g', new TextEncoder().encode('fresh'));
+  assert.equal(await (await source.labels.get('GB/g')()).text(), 'fresh');
+});
