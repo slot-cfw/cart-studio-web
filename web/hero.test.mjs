@@ -14,6 +14,7 @@ const PRESETS = new Map([
 ]);
 
 const INDEX = {
+  '377536D4': { 'support-texture': 'NDS/support-texture/377536D4.png' },
   DBEF116C: { 'support-texture': 'GBA/support-texture/DBEF116C.png' },
   F0815EE7: { 'support-texture': 'GBA/support-texture/F0815EE7.png' },
   EE6F5188: { 'support-texture': 'GBC/support-texture/EE6F5188.png' },
@@ -34,6 +35,7 @@ test('the pool holds listed games and hacks with a label on their own platform, 
   assert.deepEqual(heroPool(INDEX, 'GBA').map((p) => p.key), ['DBEF116C', 'F0815EE7', 'pokemon-radical-red']);
   assert.deepEqual(heroPool(INDEX, 'GBC').map((p) => p.key), ['EE6F5188']);
   assert.deepEqual(heroPool(INDEX, 'GB').map((p) => p.key), ['pokemon-brown']);
+  assert.deepEqual(heroPool(INDEX, 'NDS').map((p) => p.name), ['Tetris DS']);
   assert.deepEqual(heroPool(null, 'GBA'), []);
 });
 
@@ -43,6 +45,7 @@ test('mainline Pokemon carts keep their shell, everything else gets its platform
   assert.equal(shell('GBA', 'DBEF116C'), 'auto 35353a solid');
   assert.equal(shell('GBC', 'EE6F5188'), 'rounded 86b9bf glitter');
   assert.equal(shell('GB', 'pokemon-brown'), 'notched 9a978f solid');
+  assert.equal(shell('NDS', '377536D4'), '');
   assert.equal(heroShell('GBC', null, PRESETS), 'rounded 7c7a8a clear');
   assert.equal(heroShell('GBC', 'Pokémon Gold', PRESETS), 'notched b38b3a solid');
   assert.equal(heroShell('GB', 'Pokémon Red', PRESETS), 'notched c0282c solid');
@@ -51,6 +54,7 @@ test('mainline Pokemon carts keep their shell, everything else gets its platform
 test('one pick per platform, skipping a platform with nothing to show', () => {
   const picks = heroPicks(INDEX, () => 0.99);
   assert.deepEqual(picks.map((p) => [p.platform, p.key, p.label]), [
+    ['NDS', '377536D4', 'NDS/support-texture/377536D4.png'],
     ['GBA', 'pokemon-radical-red', 'GBA/support-texture/pokemon-radical-red.png'],
     ['GBC', 'EE6F5188', 'GBC/support-texture/EE6F5188.png'],
     ['GB', 'pokemon-brown', 'GB/support-texture/pokemon-brown.png'],

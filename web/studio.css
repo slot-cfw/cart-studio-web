@@ -157,8 +157,10 @@ body.card-open .wrap{padding-top:0}
 .trio [data-platform=GBA].in{transform:rotate(-9deg)}
 .trio [data-platform=GBC]{width:46%;right:0;top:0;transform:rotate(8deg) translateY(10px);z-index:2}
 .trio [data-platform=GBC].in{transform:rotate(8deg)}
-.trio [data-platform=GB]{width:46%;left:22%;bottom:-4%;transform:rotate(-2deg) translateY(10px);z-index:3}
+.trio [data-platform=GB]{width:46%;left:11%;bottom:-4%;transform:rotate(-2deg) translateY(10px);z-index:3}
 .trio [data-platform=GB].in{transform:rotate(-2deg)}
+.trio [data-platform=NDS]{width:35%;right:5%;bottom:3%;transform:rotate(6deg) translateY(10px);z-index:4}
+.trio [data-platform=NDS].in{transform:rotate(6deg)}
 @media (max-width:720px){
   .hero{flex-direction:column;gap:28px;min-height:0}
   .trio{width:min(78vw,320px)}

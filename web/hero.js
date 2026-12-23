@@ -1,4 +1,73 @@
 export const GAMES = {
+  NDS: [
+    ['EAC313F3', 'Advance Wars - Days of Ruin'],
+    ['4D9A91E3', 'Advance Wars - Dual Strike'],
+    ['F24508AA', 'Animal Crossing - Wild World'],
+    ['AD99478D', 'Apollo Justice - Ace Attorney'],
+    ['135737F6', 'Castlevania - Dawn of Sorrow'],
+    ['A7612D61', 'Castlevania - Order of Ecclesia'],
+    ['96DF4C4D', 'Castlevania - Portrait of Ruin'],
+    ['B3836946', 'Chrono Trigger'],
+    ['B9DF4B8E', 'Contra 4'],
+    ['C433DB29', 'Dragon Quest IV - Chapters of the Chosen'],
+    ['AACE5E9C', 'Dragon Quest IX - Sentinels of the Starry Skies'],
+    ['A29BBFE2', 'Dragon Quest V - Hand of the Heavenly Bride'],
+    ['26BC50A1', 'Elite Beat Agents'],
+    ['27883409', 'Final Fantasy III'],
+    ['264FAC77', 'Final Fantasy IV'],
+    ['FED8157C', 'Fire Emblem - Shadow Dragon'],
+    ['5CD93FE5', 'Ghost Trick - Phantom Detective'],
+    ['6C480A1A', 'Golden Sun - Dark Dawn'],
+    ['CC50CF7E', 'Grand Theft Auto - Chinatown Wars'],
+    ['423028B5', 'Hotel Dusk - Room 215'],
+    ['CD0E9477', 'Kingdom Hearts - 358-2 Days'],
+    ['28ACD394', 'Kingdom Hearts - Re-coded'],
+    ['FE7DC5EE', 'Kirby - Canvas Curse'],
+    ['5C90DF04', 'Kirby - Squeak Squad'],
+    ['DBAC8944', 'Kirby Super Star Ultra'],
+    ['32C9F882', 'Mario & Luigi - Bowser\'s Inside Story'],
+    ['885E88AF', 'Mario & Luigi - Partners in Time'],
+    ['D47555BE', 'Mario Kart DS'],
+    ['4FFC3B2F', 'Mario Party DS'],
+    ['B4AC7C0B', 'Mega Man ZX'],
+    ['E88BF82E', 'Meteos'],
+    ['0197576A', 'New Super Mario Bros.'],
+    ['D7F85F15', 'Nine Hours, Nine Persons, Nine Doors'],
+    ['616F5D3F', 'Nintendogs - Lab & Friends'],
+    ['BE5FB8D8', 'Phoenix Wright - Ace Attorney'],
+    ['ED50C3E6', 'Phoenix Wright - Ace Attorney - Justice for All'],
+    ['54505BD8', 'Phoenix Wright - Ace Attorney - Trials and Tribulations'],
+    ['4F6E5580', 'Pokemon - Black Version'],
+    ['D4427FD1', 'Pokemon - Black Version 2'],
+    ['C180A0E9', 'Pokemon - HeartGold Version'],
+    ['9253921D', 'Pokemon - Platinum Version'],
+    ['D8EA6090', 'Pokemon - SoulSilver Version'],
+    ['B552501C', 'Pokemon - White Version'],
+    ['777EB04F', 'Pokemon - White Version 2'],
+    ['22DDE080', 'Pokemon Mystery Dungeon - Explorers of Sky'],
+    ['6C632E0B', 'Pokemon Ranger'],
+    ['08DAC15E', 'Professor Layton and the Curious Village'],
+    ['663F4AFE', 'Professor Layton and the Diabolical Box'],
+    ['B311E1EC', 'Professor Layton and the Unwound Future'],
+    ['37923EFB', 'Puzzle Quest - Challenge of the Warlords'],
+    ['B5A16BBF', 'Radiant Historia'],
+    ['13C65089', 'Rhythm Heaven'],
+    ['1AB8EDDE', 'Scribblenauts'],
+    ['3D630830', 'Sonic Rush'],
+    ['B4635E22', 'Sonic Rush Adventure'],
+    ['946E6946', 'Star Fox Command'],
+    ['E6321562', 'Super Mario 64 DS'],
+    ['BA66A82E', 'Super Princess Peach'],
+    ['1770A77F', 'Super Scribblenauts'],
+    ['377536D4', 'Tetris DS'],
+    ['8B431C41', 'The Legend of Zelda - Phantom Hourglass'],
+    ['AA6D2A85', 'The Legend of Zelda - Spirit Tracks'],
+    ['9BD848A7', 'The World Ends with You'],
+    ['0622460A', 'Trauma Center - Under the Knife'],
+    ['2CE68FAD', 'WarioWare - Touched!'],
+    ['03D56334', 'Yoshi Touch & Go'],
+    ['C9964EE1', 'Yoshi\'s Island DS'],
+  ],
   GBA: [
     ['DBEF116C', 'Advance Wars'],
     ['5AD0E571', 'Advance Wars 2 - Black Hole Rising'],
@@ -181,6 +250,7 @@ export function heroPool(index, platform) {
 }
 
 export function heroShell(platform, preset, presets) {
+  if (platform === 'NDS') return '';
   const [, colour, finish] = presets.get(preset ?? PLAIN[platform]).split(' ');
   const outline =
     platform === 'GBA' ? 'auto' : preset === 'Pokémon Crystal' || (platform === 'GBC' && !preset) ? 'rounded' : 'notched';
@@ -188,7 +258,7 @@ export function heroShell(platform, preset, presets) {
 }
 
 export function heroPicks(index, random = Math.random) {
-  return ['GBA', 'GBC', 'GB'].flatMap((platform) => {
+  return ['NDS', 'GBA', 'GBC', 'GB'].flatMap((platform) => {
     const pool = heroPool(index, platform);
     if (!pool.length) return [];
     const pick = pool[Math.floor(random() * pool.length)];
